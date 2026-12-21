@@ -57,7 +57,7 @@ export async function run(): Promise<void> {
 
       // Check if upstream remote already exists
       const remotesResult = await utilsKustomize.exec('git remote', [], { cwd: GITHUB_WORKSPACE })
-      const existingRemotes = remotesResult.stdout.split('\n').map(remote => remote.trim())
+      const existingRemotes = remotesResult.stdout.split('\n').map((remote: string) => remote.trim())
 
       if (!existingRemotes.includes('upstream')) {
         await utilsKustomize.exec('git remote add upstream ' + authenticatedRepoUrl, [], { cwd: GITHUB_WORKSPACE })
