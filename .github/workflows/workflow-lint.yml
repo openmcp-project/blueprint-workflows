@@ -1,0 +1,30 @@
+name: Workflow Lint
+
+on:
+  workflow_dispatch: {}
+  pull_request:
+    paths:
+      - '.github/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Run zizmor
+        # Pinned so a new zizmor release cannot silently add audits that break this required gate.
+        # --min-severity=medium enforces the high-value audits (template-injection, excessive-permissions,
+        # artipacked, etc.) while ignoring low/pedantic suggestions. Accepted findings carry inline
+        # `# zizmor: ignore[<rule>]` comments at their source.
+        run: pipx run zizmor==1.33.1 --min-severity=medium --format=github .github/

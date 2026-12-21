@@ -11,9 +11,9 @@ runs:
     - name: execute-bash-script
       id: main
       shell: bash
-      run: |
+      run: | # zizmor: ignore[github-env] only the numeric $? exit code is written to GITHUB_ENV, not script output
         set +e
-        ${GITHUB_ACTION_PATH}/${{inputs.BASH_SCRIPT}} &> ${GITHUB_WORKSPACE}/bash_output.txt
+        "${GITHUB_ACTION_PATH}/${BASH_SCRIPT}" &> "${GITHUB_WORKSPACE}/bash_output.txt"
         echo "BASH_SCRIPT_RESULT=$?" >> "$GITHUB_ENV"
       env:
         BASH_SCRIPT: ${{inputs.BASH_SCRIPT}}

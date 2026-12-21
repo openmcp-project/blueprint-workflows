@@ -14,19 +14,20 @@ env:
   HELM_DOCS_VERSION: "1.14.2"    
   HELM_DOCS_PLATFORM: "Linux_x86_64"
 
+permissions:
+  contents: read
+
 jobs:
   test-typescript:
     name: TS & Action Tests
     runs-on: [ubuntu-latest] 
     permissions:
       actions: read
-      checks: write
       contents: write
-      pull-requests: write
       statuses: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        name: Checkout
+        name: Checkout # zizmor: ignore[artipacked] this job commits and pushes, so checkout must persist credentials
         with:
           repository: ${{github.event.pull_request.head.repo.full_name}}
           ref: ${{ github.event.pull_request.head.ref }}
@@ -128,10 +129,11 @@ jobs:
         
       - name: Push Changes
         run: |
-          git push origin HEAD:${{ github.event.pull_request.head.ref }} || echo "No changes to push"
+          git push origin "HEAD:${HEAD_REF}" || echo "No changes to push"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_WORKSPACE: ${{ github.workspace }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
       
       - name: Get commit SHA
         run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_ENV"

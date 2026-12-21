@@ -11,10 +11,7 @@ on:
     - cron: '31 7 * * 3'
 
 permissions:
-  actions: read
-  checks: write
   contents: read
-  security-events: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -25,10 +22,12 @@ jobs:
     name: Discover Folders with tsconfig.json
     runs-on: [ubuntu-latest]
     outputs:
-      folders: ${{ steps.set-output.outputs.folders }}
+      folders: ${{ steps.find-folders.outputs.folders }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       
       - name: Find folders containing tsconfig.json
         id: find-folders
@@ -42,22 +41,20 @@ jobs:
           json=$(printf '[%s]' "$(echo "$folders" | jq -R -s -c 'split("\n")[:-1]')")
           echo "JSON Array: $json"
           
-          echo "::set-output name=folders::$json"
+          echo "folders=$json" >> "$GITHUB_OUTPUT"
       # - name: Find folders containing tsconfig.json
       #   id: find-folders
       #   shell: bash        
       #   run: ${GITHUB_WORKSPACE}/script/collect-package-folders.sh
 
-      - name: Set Output
-        id: set-output
-        run: echo "folders=${{ steps.find-folders.outputs.folders }}"
-        env:
-          folders: ${{ steps.find-folders.outputs.folders }}
-
   run-codeql-init:
     name: Run CodeQL Init for Each Folder
     needs: discover-folders
     runs-on: [ubuntu-latest]
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
     strategy:
       fail-fast: false      
       matrix:
@@ -67,6 +64,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Initialize CodeQL for ${{ matrix.folder }}
         uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4

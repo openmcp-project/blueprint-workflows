@@ -24,11 +24,8 @@ on:
         description: 'Helm Repository Token'
       
 permissions:
-  pull-requests: write
   contents: write
   packages: read
-  actions: write
-  checks: write
   statuses: write
   
 concurrency:
@@ -47,6 +44,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         name: Checkout
         with:
+          persist-credentials: false
           repository: ${{github.event.pull_request.head.repo.full_name}}
           ref: ${{ github.event.pull_request.head.ref }}
           fetch-depth: 0
@@ -64,27 +62,33 @@ jobs:
       # Workflow supports only one helm repo add for now. If you need to add multiple helm repos, you need to copy and modify this workflow.
       - id: helm-repo-add
         shell: bash
+        env:
+          HELM_REPO_NAME: ${{ inputs.HELM_REPO_NAME }}
+          HELM_REPO_URL: ${{ inputs.HELM_REPO_URL }}
+          HELM_OCI_REGISTRY: ${{ inputs.HELM_OCI_REGISTRY }}
+          HELM_REPO_USERNAME: ${{ secrets.HELM_REPO_USERNAME }}
+          HELM_REPO_TOKEN: ${{ secrets.HELM_REPO_TOKEN }}
         run: |
           set -euo pipefail
-          if [ -n "${{ inputs.HELM_REPO_URL }}" ]; then
-            if [ -z "${{ secrets.HELM_REPO_USERNAME }}" ]; then
-              helm repo add ${{ inputs.HELM_REPO_NAME }} ${{ inputs.HELM_REPO_URL }}
+          if [ -n "$HELM_REPO_URL" ]; then
+            if [ -z "$HELM_REPO_USERNAME" ]; then
+              helm repo add "$HELM_REPO_NAME" "$HELM_REPO_URL"
               helm repo update
-            elif [ -z "${{ secrets.HELM_REPO_TOKEN }}" ]; then
+            elif [ -z "$HELM_REPO_TOKEN" ]; then
               echo "HELM_REPO_TOKEN is not set. Skipping helm repo add."
               exit 0
             else
-              helm repo add ${{ inputs.HELM_REPO_NAME }} ${{ inputs.HELM_REPO_URL }} --username ${{ secrets.HELM_REPO_USERNAME }} --password ${{ secrets.HELM_REPO_TOKEN }}
+              helm repo add "$HELM_REPO_NAME" "$HELM_REPO_URL" --username "$HELM_REPO_USERNAME" --password "$HELM_REPO_TOKEN"
               helm repo update
             fi
-          elif [ -n "${{ inputs.HELM_OCI_REGISTRY }}" ]; then
-            if [ -z "${{ secrets.HELM_REPO_USERNAME }}" ]; then
-              helm registry login ${{ inputs.HELM_OCI_REGISTRY }}
-            elif [ -z "${{ secrets.HELM_REPO_TOKEN }}" ]; then
+          elif [ -n "$HELM_OCI_REGISTRY" ]; then
+            if [ -z "$HELM_REPO_USERNAME" ]; then
+              helm registry login "$HELM_OCI_REGISTRY"
+            elif [ -z "$HELM_REPO_TOKEN" ]; then
               echo "HELM_REPO_TOKEN is not set. Skipping registry login add."
               exit 0
             else
-              helm registry login ${{ inputs.HELM_OCI_REGISTRY }} --username ${{ secrets.HELM_REPO_USERNAME }} --password ${{ secrets.HELM_REPO_TOKEN }}
+              helm registry login "$HELM_OCI_REGISTRY" --username "$HELM_REPO_USERNAME" --password "$HELM_REPO_TOKEN"
             fi
           else
             echo "Neither HELM_REPO_URL nor HELM_OCI_REGISTRY is set. Skipping helm repo add or registry login."
