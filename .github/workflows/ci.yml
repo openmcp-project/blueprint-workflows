@@ -11,26 +11,32 @@ on:
       - main
 
 env:
-  HELM_DOCS_VERSION: "1.14.2"    
+  HELM_DOCS_VERSION: "1.14.2"
   HELM_DOCS_PLATFORM: "Linux_x86_64"
 
+permissions:
+  contents: read
+
 jobs:
+  # Unprivileged build/test. Runs pull-request code (including fork PRs) with a
+  # read-only token and no persisted credentials, so a malicious PR cannot use
+  # this job to write to the repo. The generated output (compiled dist, helm
+  # docs, templated manifests, version bumps) is captured as a patch artifact
+  # for the privileged commit-dist job to replay on same-repo PRs.
   test-typescript:
     name: TS & Action Tests
-    runs-on: [ubuntu-latest] 
+    runs-on: [ubuntu-latest]
     permissions:
-      actions: read
-      checks: write
-      contents: write
-      pull-requests: write
+      contents: read
       statuses: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         name: Checkout
         with:
-          repository: ${{github.event.pull_request.head.repo.full_name}}
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
           ref: ${{ github.event.pull_request.head.ref }}
           fetch-depth: 0
+          persist-credentials: false
       - name: Configure Git
         run: |
           git config user.name "$GITHUB_ACTOR"
@@ -44,7 +50,7 @@ jobs:
           cache: npm
 
       - name: Install Dependencies
-        id: npm-ci        
+        id: npm-ci
         run: make npm-run-ci
 
       - name: Build Packages
@@ -69,13 +75,13 @@ jobs:
 
       - id: helm-chart-linting
         uses: "./.github/actions/helm-chart/linting"
-      
+
       - id: helm-chart-manifest-validation
         uses: "./.github/actions/helm-chart/manifest-validation"
 
       - id: kustomize-manifest-validation
         uses: "./.github/actions/kustomize/manifest-validation"
-      
+
       - id: helm-chart-version-bump
         uses: "./.github/actions/helm-chart/version-bump"
         with:
@@ -90,8 +96,8 @@ jobs:
           SOURCE_GIT_REPO_URL: ${{ github.server_url }}/${{ github.event.pull_request.head.repo.full_name }}
           TARGET_GIT_REPO_URL: ${{ github.server_url }}/${{ github.event.pull_request.base.repo.full_name }}
 
-      - name: download-helm-docs        
-        shell: bash        
+      - name: download-helm-docs
+        shell: bash
         run: |
           set -euo pipefail
           ############################################################
@@ -100,42 +106,51 @@ jobs:
           mkdir -p "$DEST"
           cd "$DEST"
 
-          if ! curl -sLO  "https://github.com/norwoodj/helm-docs/releases/download/v${{ env.HELM_DOCS_VERSION}}/helm-docs_${{ env.HELM_DOCS_VERSION}}_${{ env.HELM_DOCS_PLATFORM}}.tar.gz"; then
-            echo "!!! ERROR downloading https://github.com/norwoodj/helm-docs/releases/download/v${{ env.HELM_DOCS_VERSION}}/helm-docs__${{ env.HELM_DOCS_VERSION}}_${{ env.HELM_DOCS_PLATFORM}}.tar.gz !!!"
+          if ! curl -sLO  "https://github.com/norwoodj/helm-docs/releases/download/v${HELM_DOCS_VERSION}/helm-docs_${HELM_DOCS_VERSION}_${HELM_DOCS_PLATFORM}.tar.gz"; then
+            echo "!!! ERROR downloading https://github.com/norwoodj/helm-docs/releases/download/v${HELM_DOCS_VERSION}/helm-docs_${HELM_DOCS_VERSION}_${HELM_DOCS_PLATFORM}.tar.gz !!!"
             exit 1
           fi
 
-          if ! tar -xzf "helm-docs_${{ env.HELM_DOCS_VERSION}}_${{ env.HELM_DOCS_PLATFORM}}.tar.gz" helm-docs; then
-            echo "!!! ERROR unpacking helm-docs_${{ env.HELM_DOCS_VERSION}}_${{ env.HELM_DOCS_PLATFORM}}.tar.gz !!!"
+          if ! tar -xzf "helm-docs_${HELM_DOCS_VERSION}_${HELM_DOCS_PLATFORM}.tar.gz" helm-docs; then
+            echo "!!! ERROR unpacking helm-docs_${HELM_DOCS_VERSION}_${HELM_DOCS_PLATFORM}.tar.gz !!!"
             exit 1
           fi
           ls -al
-          echo "$DEST" >>$GITHUB_PATH
-          echo $PWD
-          $PWD/helm-docs --version          
+          echo "$DEST" >>"$GITHUB_PATH"
+          echo "$PWD"
+          "$PWD"/helm-docs --version
           ############################################################
-        
-      - id: helm-chart-docs
-        uses: "./.github/actions/helm-chart/docs"         
-      
-      - id: k8s-manifest-templating
-        uses: "./.github/actions/k8s-manifest-templating"     
 
-      - name: Commmit Compiled JS
+      - id: helm-chart-docs
+        uses: "./.github/actions/helm-chart/docs"
+
+      - id: k8s-manifest-templating
+        uses: "./.github/actions/k8s-manifest-templating"
+
+      - name: Capture generated changes as a patch
+        id: stage
         run: |
+          set -euo pipefail
           git add -A
-          git commit --signoff -m "chore(ci): Compiled JS Packages" || echo "No changes to commit"
-        
-      - name: Push Changes
-        run: |
-          git push origin HEAD:${{ github.event.pull_request.head.ref }} || echo "No changes to push"
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_WORKSPACE: ${{ github.workspace }}
-      
+          git diff --cached --binary > "${RUNNER_TEMP}/workspace.patch" || true
+          if [ -s "${RUNNER_TEMP}/workspace.patch" ]; then
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload generated-changes patch
+        if: steps.stage.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: workspace-patch
+          path: ${{ runner.temp }}/workspace.patch
+          retention-days: 1
+          if-no-files-found: error
+
       - name: Get commit SHA
         run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-     
+
       - name: Set commit status
         uses: myrotvorets/set-commit-status-action@9931b2a28b4f336ef89efb731326ef92a530f0ce # master
         if: always()
@@ -144,3 +159,41 @@ jobs:
           status: ${{ job.status }}
           sha: ${{ env.commit }}
           targetUrl: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+  # Privileged push-back. Only runs for same-repository pull requests (never
+  # forks), never executes pull-request build code — it just replays the patch
+  # produced by test-typescript — and is the only job with contents: write.
+  commit-dist:
+    name: Commit Compiled JS
+    needs: test-typescript
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [ubuntu-latest]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        name: Checkout # zizmor: ignore[artipacked] this job commits and pushes, so checkout must persist credentials
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          fetch-depth: 0
+      - name: Download generated-changes patch
+        id: download
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: workspace-patch
+          path: ${{ runner.temp }}
+        continue-on-error: true
+      - name: Apply patch, commit and push
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          git config user.name "$GITHUB_ACTOR"
+          git config user.email "$GITHUB_ACTOR@users.noreply.github.com"
+          if [ -s "${RUNNER_TEMP}/workspace.patch" ]; then
+            git apply --3way --index --binary "${RUNNER_TEMP}/workspace.patch"
+            git commit --signoff -m "chore(ci): Compiled JS Packages" || echo "No changes to commit"
+            git push origin "HEAD:${HEAD_REF}" || echo "No changes to push"
+          else
+            echo "No generated changes to commit."
+          fi
