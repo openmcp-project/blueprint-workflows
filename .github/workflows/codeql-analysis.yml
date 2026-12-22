@@ -18,73 +18,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  discover-folders:
-    name: Discover Folders with tsconfig.json
-    runs-on: [ubuntu-latest]
-    outputs:
-      folders: ${{ steps.find-folders.outputs.folders }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      
-      - name: Find folders containing tsconfig.json
-        id: find-folders
-        run: |
-          # Find all directories containing tsconfig.json
-          folders=$(find . -name "tsconfig.json" -exec dirname {} \;)
-          echo "Found folders:"
-          echo "$folders"
-          
-          # Format as JSON array for GitHub Actions
-          json=$(printf '[%s]' "$(echo "$folders" | jq -R -s -c 'split("\n")[:-1]')")
-          echo "JSON Array: $json"
-          
-          echo "folders=$json" >> "$GITHUB_OUTPUT"
-      # - name: Find folders containing tsconfig.json
-      #   id: find-folders
-      #   shell: bash        
-      #   run: ${GITHUB_WORKSPACE}/script/collect-package-folders.sh
-
-  run-codeql-init:
-    name: Run CodeQL Init for Each Folder
-    needs: discover-folders
+  analyze:
+    name: Analyze (JavaScript/TypeScript)
     runs-on: [ubuntu-latest]
     permissions:
       actions: read
       contents: read
       security-events: write
-    strategy:
-      fail-fast: false      
-      matrix:
-        folder: ${{ fromJson(needs.discover-folders.outputs.folders) }}
-        language:
-          - TypeScript
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      - name: Initialize CodeQL for ${{ matrix.folder }}
+      # CodeQL analyses JavaScript and TypeScript together under the
+      # `javascript` language. JS/TS needs no build, so autobuild is omitted.
+      - name: Initialize CodeQL
         uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
         with:
           languages: javascript
-          config-file: ${{ matrix.folder }}/tsconfig.json
-
-      - name: Initialize CodeQL for ${{ matrix.folder }}
-        id: initialize
-        uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
-        with:
-          #languages: ${{ matrix.language }}
-          languages: TypeScript
-          source-root: ${{ matrix.folder }}/src
-
-      - name: Autobuild
-        id: autobuild
-        uses: github/codeql-action/autobuild@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
 
       - name: Perform CodeQL Analysis
-        id: analyze
         uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+        with:
+          category: "/language:javascript"
