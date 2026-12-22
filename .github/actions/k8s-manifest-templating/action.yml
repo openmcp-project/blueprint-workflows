@@ -8,4 +8,4 @@ branding:
 
 runs:
   using: node24
-  main: ../../../typescript/packages/k8s-manifest-templating/dist/index.js
+  main: dist/index.js
