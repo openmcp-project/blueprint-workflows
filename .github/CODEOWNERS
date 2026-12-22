@@ -1,6 +1,7 @@
 # Code owners for CI, build tooling, and workflow files.
-# .github/settings.yml sets require_code_owner_reviews: true on main,
-# so changes to these paths require an owner review before merge.
+# The org default-branch ruleset (managed in openmcp-project/admin tofu) sets
+# require_code_owner_review on main, so changes to these paths require an owner
+# review before merge.
 # NOTE: confirm the team slug below is a real org team with write access.
 /.github/   @openmcp-project/openmcp_maintainer
 /Makefile   @openmcp-project/openmcp_maintainer

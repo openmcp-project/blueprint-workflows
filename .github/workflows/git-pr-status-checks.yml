@@ -78,7 +78,7 @@ jobs:
               echo "HELM_REPO_TOKEN is not set. Skipping helm repo add."
               exit 0
             else
-              helm repo add "$HELM_REPO_NAME" "$HELM_REPO_URL" --username "$HELM_REPO_USERNAME" --password "$HELM_REPO_TOKEN"
+              printf '%s' "$HELM_REPO_TOKEN" | helm repo add "$HELM_REPO_NAME" "$HELM_REPO_URL" --username "$HELM_REPO_USERNAME" --password-stdin
               helm repo update
             fi
           elif [ -n "$HELM_OCI_REGISTRY" ]; then
@@ -88,7 +88,7 @@ jobs:
               echo "HELM_REPO_TOKEN is not set. Skipping registry login add."
               exit 0
             else
-              helm registry login "$HELM_OCI_REGISTRY" --username "$HELM_REPO_USERNAME" --password "$HELM_REPO_TOKEN"
+              printf '%s' "$HELM_REPO_TOKEN" | helm registry login "$HELM_OCI_REGISTRY" --username "$HELM_REPO_USERNAME" --password-stdin
             fi
           else
             echo "Neither HELM_REPO_URL nor HELM_OCI_REGISTRY is set. Skipping helm repo add or registry login."
