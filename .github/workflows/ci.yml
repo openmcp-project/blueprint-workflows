@@ -152,48 +152,35 @@ jobs:
         run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Set commit status
-        uses: myrotvorets/set-commit-status-action@9931b2a28b4f336ef89efb731326ef92a530f0ce # master
         if: always()
-        with:
-          allowForks: true
-          status: ${{ job.status }}
-          sha: ${{ env.commit }}
-          targetUrl: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-
-  # Privileged push-back. Only runs for same-repository pull requests (never
-  # forks), never executes pull-request build code — it just replays the patch
-  # produced by test-typescript — and is the only job with contents: write.
-  commit-dist:
-    name: Commit Compiled JS
-    needs: test-typescript
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [ubuntu-latest]
-    permissions:
-      contents: write # push the compiled dist/ patch back to the same-repo PR branch
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        name: Checkout # zizmor: ignore[artipacked] this job commits and pushes, so checkout must persist credentials
-        with:
-          ref: ${{ github.event.pull_request.head.ref }}
-          fetch-depth: 0
-      - name: Download generated-changes patch
-        id: download
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: workspace-patch
-          path: ${{ runner.temp }}
-        continue-on-error: true
-      - name: Apply patch, commit and push
+        shell: bash
         env:
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          GH_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ job.status }}
+          COMMIT_SHA: ${{ env.commit }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          STATUS_CONTEXT: ${{ github.workflow }}
+          TARGET_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          git config user.name "$GITHUB_ACTOR"
-          git config user.email "$GITHUB_ACTOR@users.noreply.github.com"
-          if [ -s "${RUNNER_TEMP}/workspace.patch" ]; then
-            git apply --3way --index --binary "${RUNNER_TEMP}/workspace.patch"
-            git commit --signoff -m "chore(ci): Compiled JS Packages" || echo "No changes to commit"
-            git push origin "HEAD:${HEAD_REF}" || echo "No changes to push"
-          else
-            echo "No generated changes to commit."
+          # Replaces myrotvorets/set-commit-status-action (blocked by the org Actions allowlist).
+          # Map job.status to a GitHub commit status state; "cancelled" maps to "error".
+          case "$JOB_STATUS" in
+            success | failure | pending | error) STATE="$JOB_STATUS" ;;
+            cancelled) STATE="error" ;;
+            *) echo "Unexpected job status: $JOB_STATUS" >&2; exit 1 ;;
+          esac
+          # Fall back to the PR head SHA when the commit step was skipped (earlier failure),
+          # mirroring the action's default of using the event head SHA when no sha is given.
+          SHA="${COMMIT_SHA:-}"
+          if [ -z "$SHA" ]; then SHA="${HEAD_SHA:-}"; fi
+          if [ -z "$SHA" ]; then
+            echo "Unable to determine the commit SHA for the status" >&2
+            exit 1
           fi
+          gh api --method POST \
+            -H "Accept: application/vnd.github+json" \
+            "repos/${GITHUB_REPOSITORY}/statuses/${SHA}" \
+            -f "state=${STATE}" \
+            -f "context=${STATUS_CONTEXT}" \
+            -f "target_url=${TARGET_URL}"

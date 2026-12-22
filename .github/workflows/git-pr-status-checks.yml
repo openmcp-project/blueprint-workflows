@@ -156,10 +156,35 @@ jobs:
         run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
      
       - name: Set commit status
-        uses: myrotvorets/set-commit-status-action@9931b2a28b4f336ef89efb731326ef92a530f0ce # master
         if: always()
-        with:
-          allowForks: true
-          status: ${{ job.status }}
-          sha: ${{ env.commit }}
-          targetUrl: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ job.status }}
+          COMMIT_SHA: ${{ env.commit }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          STATUS_CONTEXT: ${{ github.workflow }}
+          TARGET_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          # Replaces myrotvorets/set-commit-status-action (blocked by the org Actions allowlist).
+          # Map job.status to a GitHub commit status state; "cancelled" maps to "error".
+          case "$JOB_STATUS" in
+            success | failure | pending | error) STATE="$JOB_STATUS" ;;
+            cancelled) STATE="error" ;;
+            *) echo "Unexpected job status: $JOB_STATUS" >&2; exit 1 ;;
+          esac
+          # Fall back to the PR head SHA when the commit step was skipped (earlier failure),
+          # mirroring the action's default of using the event head SHA when no sha is given.
+          SHA="${COMMIT_SHA:-}"
+          if [ -z "$SHA" ]; then SHA="${HEAD_SHA:-}"; fi
+          if [ -z "$SHA" ]; then
+            echo "Unable to determine the commit SHA for the status" >&2
+            exit 1
+          fi
+          gh api --method POST \
+            -H "Accept: application/vnd.github+json" \
+            "repos/${GITHUB_REPOSITORY}/statuses/${SHA}" \
+            -f "state=${STATE}" \
+            -f "context=${STATUS_CONTEXT}" \
+            -f "target_url=${TARGET_URL}"
