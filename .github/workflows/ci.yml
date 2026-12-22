@@ -65,32 +65,32 @@ jobs:
           GITHUB_STEP_SUMMARY: ${{ github.workspace }}
 
       - id: helm-chart-listing
-        uses: "./.github/actions/helm-chart/listing"
+        uses: "./.github/actions/helm-chart/listing" # zizmor: ignore[self-repository] ./ is required so fork PRs resolve local actions from the checked-out workspace (colocated dist)
 
       - id: kustomize-listing
-        uses: "./.github/actions/kustomize/listing"
+        uses: "./.github/actions/kustomize/listing" # zizmor: ignore[self-repository] ./ is required so fork PRs resolve local actions from the checked-out workspace (colocated dist)
 
       - id: helm-chart-build-dependencies
-        uses: "./.github/actions/helm-chart/dep-build"
+        uses: "./.github/actions/helm-chart/dep-build" # zizmor: ignore[self-repository] ./ is required so fork PRs resolve local actions from the checked-out workspace (colocated dist)
 
       - id: helm-chart-linting
-        uses: "./.github/actions/helm-chart/linting"
+        uses: "./.github/actions/helm-chart/linting" # zizmor: ignore[self-repository] ./ is required so fork PRs resolve local actions from the checked-out workspace (colocated dist)
 
       - id: helm-chart-manifest-validation
-        uses: "./.github/actions/helm-chart/manifest-validation"
+        uses: "./.github/actions/helm-chart/manifest-validation" # zizmor: ignore[self-repository] ./ is required so fork PRs resolve local actions from the checked-out workspace (colocated dist)
 
       - id: kustomize-manifest-validation
-        uses: "./.github/actions/kustomize/manifest-validation"
+        uses: "./.github/actions/kustomize/manifest-validation" # zizmor: ignore[self-repository] ./ is required so fork PRs resolve local actions from the checked-out workspace (colocated dist)
 
       - id: helm-chart-version-bump
-        uses: "./.github/actions/helm-chart/version-bump"
+        uses: "./.github/actions/helm-chart/version-bump" # zizmor: ignore[self-repository] ./ is required so fork PRs resolve local actions from the checked-out workspace (colocated dist)
         with:
           BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
           SOURCE_GIT_REPO_URL: ${{ github.server_url }}/${{ github.event.pull_request.head.repo.full_name }}
           TARGET_GIT_REPO_URL: ${{ github.server_url }}/${{ github.event.pull_request.base.repo.full_name }}
 
       - id: kustomize-version-bump
-        uses: "./.github/actions/kustomize/version-bump"
+        uses: "./.github/actions/kustomize/version-bump" # zizmor: ignore[self-repository] ./ is required so fork PRs resolve local actions from the checked-out workspace (colocated dist)
         with:
           BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
           SOURCE_GIT_REPO_URL: ${{ github.server_url }}/${{ github.event.pull_request.head.repo.full_name }}
@@ -122,10 +122,10 @@ jobs:
           ############################################################
 
       - id: helm-chart-docs
-        uses: "./.github/actions/helm-chart/docs"
+        uses: "./.github/actions/helm-chart/docs" # zizmor: ignore[self-repository] ./ is required so fork PRs resolve local actions from the checked-out workspace (colocated dist)
 
       - id: k8s-manifest-templating
-        uses: "./.github/actions/k8s-manifest-templating"
+        uses: "./.github/actions/k8s-manifest-templating" # zizmor: ignore[self-repository] ./ is required so fork PRs resolve local actions from the checked-out workspace (colocated dist)
 
       - name: Capture generated changes as a patch
         id: stage
