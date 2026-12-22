@@ -1,9 +1,17 @@
 name: CodeQL
 
 on:
-  pull_request:
-    branches:
-      - main
+  # CodeQL "default setup" is enabled for this repository, so GitHub already
+  # scans pull requests and pushes. GitHub rejects the SARIF upload from an
+  # advanced configuration (this workflow) while default setup is enabled; a
+  # pull_request run therefore fails with "CodeQL analyses from advanced
+  # configurations cannot be processed when the default setup is enabled".
+  # Keep pull_request disabled: default setup already covers PR scanning.
+  # To run this advanced workflow instead, a repo admin must first disable
+  # CodeQL default setup (Settings > Advanced Security > CodeQL analysis).
+  # pull_request:
+  #   branches:
+  #     - main
   #push:
   #  branches:
   #    - main
