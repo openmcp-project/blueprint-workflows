@@ -29,4 +29,4 @@ inputs:
 
 runs:
   using: node24
-  main: ../../../../typescript/packages/helm-chart/version-bump/dist/index.js
+  main: dist/index.js

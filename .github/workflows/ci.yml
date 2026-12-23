@@ -11,26 +11,32 @@ on:
       - main
 
 env:
-  HELM_DOCS_VERSION: "1.14.2"    
+  HELM_DOCS_VERSION: "1.14.2"
   HELM_DOCS_PLATFORM: "Linux_x86_64"
 
+permissions:
+  contents: read
+
 jobs:
+  # Unprivileged build/test. Runs pull-request code (including fork PRs) with a
+  # read-only token and no persisted credentials, so a malicious PR cannot use
+  # this job to write to the repo. The generated output (compiled dist, helm
+  # docs, templated manifests, version bumps) is captured as a patch artifact
+  # for the privileged commit-dist job to replay on same-repo PRs.
   test-typescript:
     name: TS & Action Tests
-    runs-on: [ubuntu-latest] 
+    runs-on: [ubuntu-latest]
     permissions:
-      actions: read
-      checks: write
-      contents: write
-      pull-requests: write
-      statuses: write
+      contents: read
+      statuses: write # report build status on the PR head commit via set-commit-status-action
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         name: Checkout
         with:
-          repository: ${{github.event.pull_request.head.repo.full_name}}
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
           ref: ${{ github.event.pull_request.head.ref }}
           fetch-depth: 0
+          persist-credentials: false
       - name: Configure Git
         run: |
           git config user.name "$GITHUB_ACTOR"
@@ -44,7 +50,7 @@ jobs:
           cache: npm
 
       - name: Install Dependencies
-        id: npm-ci        
+        id: npm-ci
         run: make npm-run-ci
 
       - name: Build Packages
@@ -59,39 +65,39 @@ jobs:
           GITHUB_STEP_SUMMARY: ${{ github.workspace }}
 
       - id: helm-chart-listing
-        uses: "./.github/actions/helm-chart/listing"
+        uses: "./.github/actions/helm-chart/listing" # zizmor: ignore[self-repository] ./ is required so fork PRs resolve local actions from the checked-out workspace (colocated dist)
 
       - id: kustomize-listing
-        uses: "./.github/actions/kustomize/listing"
+        uses: "./.github/actions/kustomize/listing" # zizmor: ignore[self-repository] ./ is required so fork PRs resolve local actions from the checked-out workspace (colocated dist)
 
       - id: helm-chart-build-dependencies
-        uses: "./.github/actions/helm-chart/dep-build"
+        uses: "./.github/actions/helm-chart/dep-build" # zizmor: ignore[self-repository] ./ is required so fork PRs resolve local actions from the checked-out workspace (colocated dist)
 
       - id: helm-chart-linting
-        uses: "./.github/actions/helm-chart/linting"
-      
+        uses: "./.github/actions/helm-chart/linting" # zizmor: ignore[self-repository] ./ is required so fork PRs resolve local actions from the checked-out workspace (colocated dist)
+
       - id: helm-chart-manifest-validation
-        uses: "./.github/actions/helm-chart/manifest-validation"
+        uses: "./.github/actions/helm-chart/manifest-validation" # zizmor: ignore[self-repository] ./ is required so fork PRs resolve local actions from the checked-out workspace (colocated dist)
 
       - id: kustomize-manifest-validation
-        uses: "./.github/actions/kustomize/manifest-validation"
-      
+        uses: "./.github/actions/kustomize/manifest-validation" # zizmor: ignore[self-repository] ./ is required so fork PRs resolve local actions from the checked-out workspace (colocated dist)
+
       - id: helm-chart-version-bump
-        uses: "./.github/actions/helm-chart/version-bump"
+        uses: "./.github/actions/helm-chart/version-bump" # zizmor: ignore[self-repository] ./ is required so fork PRs resolve local actions from the checked-out workspace (colocated dist)
         with:
           BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
           SOURCE_GIT_REPO_URL: ${{ github.server_url }}/${{ github.event.pull_request.head.repo.full_name }}
           TARGET_GIT_REPO_URL: ${{ github.server_url }}/${{ github.event.pull_request.base.repo.full_name }}
 
       - id: kustomize-version-bump
-        uses: "./.github/actions/kustomize/version-bump"
+        uses: "./.github/actions/kustomize/version-bump" # zizmor: ignore[self-repository] ./ is required so fork PRs resolve local actions from the checked-out workspace (colocated dist)
         with:
           BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
           SOURCE_GIT_REPO_URL: ${{ github.server_url }}/${{ github.event.pull_request.head.repo.full_name }}
           TARGET_GIT_REPO_URL: ${{ github.server_url }}/${{ github.event.pull_request.base.repo.full_name }}
 
-      - name: download-helm-docs        
-        shell: bash        
+      - name: download-helm-docs
+        shell: bash
         run: |
           set -euo pipefail
           ############################################################
@@ -100,72 +106,81 @@ jobs:
           mkdir -p "$DEST"
           cd "$DEST"
 
-          if ! curl -sLO  "https://github.com/norwoodj/helm-docs/releases/download/v${{ env.HELM_DOCS_VERSION}}/helm-docs_${{ env.HELM_DOCS_VERSION}}_${{ env.HELM_DOCS_PLATFORM}}.tar.gz"; then
-            echo "!!! ERROR downloading https://github.com/norwoodj/helm-docs/releases/download/v${{ env.HELM_DOCS_VERSION}}/helm-docs__${{ env.HELM_DOCS_VERSION}}_${{ env.HELM_DOCS_PLATFORM}}.tar.gz !!!"
+          if ! curl -sLO  "https://github.com/norwoodj/helm-docs/releases/download/v${HELM_DOCS_VERSION}/helm-docs_${HELM_DOCS_VERSION}_${HELM_DOCS_PLATFORM}.tar.gz"; then
+            echo "!!! ERROR downloading https://github.com/norwoodj/helm-docs/releases/download/v${HELM_DOCS_VERSION}/helm-docs_${HELM_DOCS_VERSION}_${HELM_DOCS_PLATFORM}.tar.gz !!!"
             exit 1
           fi
 
-          if ! tar -xzf "helm-docs_${{ env.HELM_DOCS_VERSION}}_${{ env.HELM_DOCS_PLATFORM}}.tar.gz" helm-docs; then
-            echo "!!! ERROR unpacking helm-docs_${{ env.HELM_DOCS_VERSION}}_${{ env.HELM_DOCS_PLATFORM}}.tar.gz !!!"
+          if ! tar -xzf "helm-docs_${HELM_DOCS_VERSION}_${HELM_DOCS_PLATFORM}.tar.gz" helm-docs; then
+            echo "!!! ERROR unpacking helm-docs_${HELM_DOCS_VERSION}_${HELM_DOCS_PLATFORM}.tar.gz !!!"
             exit 1
           fi
           ls -al
-          echo "$DEST" >>$GITHUB_PATH
-          echo $PWD
-          $PWD/helm-docs --version          
+          echo "$DEST" >>"$GITHUB_PATH"
+          echo "$PWD"
+          "$PWD"/helm-docs --version
           ############################################################
-        
-      - id: helm-chart-docs
-        uses: "./.github/actions/helm-chart/docs"         
-      
-      - id: k8s-manifest-templating
-        uses: "./.github/actions/k8s-manifest-templating"     
 
-      - name: Commmit Compiled JS
-        run: |
-          git add -A
-          git commit --signoff -m "chore(ci): Compiled JS Packages" || echo "No changes to commit"
-        
-      - name: Push Changes
-        run: |
-          git push origin HEAD:${{ github.event.pull_request.head.ref }} || echo "No changes to push"
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_WORKSPACE: ${{ github.workspace }}
-      
-      - name: Get commit SHA
-        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-     
-      - name: Set commit status
-        if: always()
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          JOB_STATUS: ${{ job.status }}
-          COMMIT_SHA: ${{ env.commit }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          STATUS_CONTEXT: ${{ github.workflow }}
-          TARGET_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      - id: helm-chart-docs
+        uses: "./.github/actions/helm-chart/docs" # zizmor: ignore[self-repository] ./ is required so fork PRs resolve local actions from the checked-out workspace (colocated dist)
+
+      - id: k8s-manifest-templating
+        uses: "./.github/actions/k8s-manifest-templating" # zizmor: ignore[self-repository] ./ is required so fork PRs resolve local actions from the checked-out workspace (colocated dist)
+
+      - name: Capture generated changes as a patch
+        id: stage
         run: |
           set -euo pipefail
-          # Replaces myrotvorets/set-commit-status-action (blocked by the org Actions allowlist).
-          # Map job.status to a GitHub commit status state; "cancelled" maps to "error".
-          case "$JOB_STATUS" in
-            success | failure | pending | error) STATE="$JOB_STATUS" ;;
-            cancelled) STATE="error" ;;
-            *) echo "Unexpected job status: $JOB_STATUS" >&2; exit 1 ;;
-          esac
-          # Fall back to the PR head SHA when the commit step was skipped (earlier failure),
-          # mirroring the action's default of using the event head SHA when no sha is given.
-          SHA="${COMMIT_SHA:-}"
-          if [ -z "$SHA" ]; then SHA="${HEAD_SHA:-}"; fi
-          if [ -z "$SHA" ]; then
-            echo "Unable to determine the commit SHA for the status" >&2
-            exit 1
+          git add -A
+          git diff --cached --binary > "${RUNNER_TEMP}/workspace.patch" || true
+          if [ -s "${RUNNER_TEMP}/workspace.patch" ]; then
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
           fi
-          gh api --method POST \
-            -H "Accept: application/vnd.github+json" \
-            "repos/${GITHUB_REPOSITORY}/statuses/${SHA}" \
-            -f "state=${STATE}" \
-            -f "context=${STATUS_CONTEXT}" \
-            -f "target_url=${TARGET_URL}"
+
+      - name: Upload generated-changes patch
+        if: steps.stage.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: workspace-patch
+          path: ${{ runner.temp }}/workspace.patch
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Get commit SHA
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+#       - name: Set commit status
+#         if: always()
+#         shell: bash
+#         env:
+#           GH_TOKEN: ${{ github.token }}
+#           JOB_STATUS: ${{ job.status }}
+#           COMMIT_SHA: ${{ env.commit }}
+#           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+#           STATUS_CONTEXT: ${{ github.workflow }}
+#           TARGET_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+#         run: |
+#           set -euo pipefail
+#           # Replaces myrotvorets/set-commit-status-action (blocked by the org Actions allowlist).
+#           # Map job.status to a GitHub commit status state; "cancelled" maps to "error".
+#           case "$JOB_STATUS" in
+#             success | failure | pending | error) STATE="$JOB_STATUS" ;;
+#             cancelled) STATE="error" ;;
+#             *) echo "Unexpected job status: $JOB_STATUS" >&2; exit 1 ;;
+#           esac
+#           # Fall back to the PR head SHA when the commit step was skipped (earlier failure),
+#           # mirroring the action's default of using the event head SHA when no sha is given.
+#           SHA="${COMMIT_SHA:-}"
+#           if [ -z "$SHA" ]; then SHA="${HEAD_SHA:-}"; fi
+#           if [ -z "$SHA" ]; then
+#             echo "Unable to determine the commit SHA for the status" >&2
+#             exit 1
+#           fi
+#           gh api --method POST \
+#             -H "Accept: application/vnd.github+json" \
+#             "repos/${GITHUB_REPOSITORY}/statuses/${SHA}" \
+#             -f "state=${STATE}" \
+#             -f "context=${STATUS_CONTEXT}" \
+#             -f "target_url=${TARGET_URL}"

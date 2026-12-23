@@ -28,7 +28,7 @@
     "format:check": "npx prettier --check ./src ./__test__",
     "lint": "npx eslint . -c ./../../../../.github/linters/.eslintrc.yml",
     "local-action": "npx local-action . src/main.ts .env",
-    "package": "npx ncc build src/index.ts -o dist --source-map --license licenses.txt",
+    "package": "npx ncc build src/index.ts -o ../../../../.github/actions/kustomize/listing/dist --source-map --license licenses.txt",
     "package:watch": "npm run package -- --watch",
     "test": "npx jest",
     "all": "npm run format:write && npm run lint && npm run test && npm run coverage && npm run package"

@@ -1,91 +1,69 @@
 name: CodeQL
 
 on:
+  # DISABLED FOR NOW.
+  #
+  # This advanced CodeQL workflow is intentionally not triggered automatically.
+  # The repository uses CodeQL "default setup", and the two are mutually
+  # exclusive for result upload: while default setup is enabled, GitHub rejects
+  # this workflow's SARIF upload with "CodeQL analyses from advanced
+  # configurations cannot be processed when the default setup is enabled".
+  #
+  # Note the coverage gap this leaves: default setup scans pushes and pull
+  # requests against the default/protected branches but EXCLUDES pull requests
+  # from forks, so fork PRs get no CodeQL while this workflow stays disabled.
+  #
+  # To re-enable (migrate from default setup to this advanced workflow): a repo
+  # admin must first disable CodeQL default setup (Settings > Code security >
+  # Code scanning > Default setup), then uncomment pull_request, push, and
+  # schedule below. Keeping workflow_dispatch allows a manual run if needed.
+  workflow_dispatch:
   # pull_request:
   #   branches:
   #     - main
-  #push:
-  #  branches:
-  #    - main
-  schedule:
-    - cron: '31 7 * * 3'
+  # push:
+  #   branches:
+  #     - main
+  # schedule:
+  #   - cron: '31 7 * * 3'
 
 permissions:
-  actions: read
-  checks: write
   contents: read
-  security-events: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  discover-folders:
-    name: Discover Folders with tsconfig.json
+  analyze:
+    name: Analyze (${{ matrix.language }})
     runs-on: [ubuntu-latest]
-    outputs:
-      folders: ${{ steps.set-output.outputs.folders }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      
-      - name: Find folders containing tsconfig.json
-        id: find-folders
-        run: |
-          # Find all directories containing tsconfig.json
-          folders=$(find . -name "tsconfig.json" -exec dirname {} \;)
-          echo "Found folders:"
-          echo "$folders"
-          
-          # Format as JSON array for GitHub Actions
-          json=$(printf '[%s]' "$(echo "$folders" | jq -R -s -c 'split("\n")[:-1]')")
-          echo "JSON Array: $json"
-          
-          echo "::set-output name=folders::$json"
-      # - name: Find folders containing tsconfig.json
-      #   id: find-folders
-      #   shell: bash        
-      #   run: ${GITHUB_WORKSPACE}/script/collect-package-folders.sh
-
-      - name: Set Output
-        id: set-output
-        run: echo "folders=${{ steps.find-folders.outputs.folders }}"
-        env:
-          folders: ${{ steps.find-folders.outputs.folders }}
-
-  run-codeql-init:
-    name: Run CodeQL Init for Each Folder
-    needs: discover-folders
-    runs-on: [ubuntu-latest]
+    permissions:
+      actions: read # CodeQL reads workflow run metadata during analysis
+      contents: read
+      security-events: write # upload CodeQL SARIF results to code scanning
     strategy:
-      fail-fast: false      
+      fail-fast: false
       matrix:
-        folder: ${{ fromJson(needs.discover-folders.outputs.folders) }}
+        # Mirror the languages scanned by default setup on same-repo PRs
+        # (visible there as "Analyze (javascript-typescript)" and
+        # "Analyze (actions)"). JavaScript and TypeScript are analysed together
+        # under the `javascript-typescript` language and need no build step.
         language:
-          - TypeScript
+          - javascript-typescript
+          - actions
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Initialize CodeQL for ${{ matrix.folder }}
-        uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
         with:
-          languages: javascript
-          config-file: ${{ matrix.folder }}/tsconfig.json
+          persist-credentials: false
 
-      - name: Initialize CodeQL for ${{ matrix.folder }}
-        id: initialize
-        uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
-          #languages: ${{ matrix.language }}
-          languages: TypeScript
-          source-root: ${{ matrix.folder }}/src
-
-      - name: Autobuild
-        id: autobuild
-        uses: github/codeql-action/autobuild@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+          languages: ${{ matrix.language }}
 
       - name: Perform CodeQL Analysis
-        id: analyze
-        uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+        uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          category: "/language:${{ matrix.language }}"

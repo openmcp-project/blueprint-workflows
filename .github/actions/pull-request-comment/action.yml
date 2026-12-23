@@ -14,9 +14,12 @@ runs:
     - name: Read Message
       shell: bash
       id: read
+      env:
+        BASH_SCRIPT_RESULT: ${{ inputs.BASH_SCRIPT_RESULT }}
+        MESSAGE_HEADER: ${{ inputs.MESSAGE_HEADER }}
       run: |
-        echo BASH_SCRIPT_RESULT: ${{ inputs.BASH_SCRIPT_RESULT }}
-        echo MESSAGE_HEADER: ${{ inputs.MESSAGE_HEADER }}
+        echo "BASH_SCRIPT_RESULT: $BASH_SCRIPT_RESULT"
+        echo "MESSAGE_HEADER: $MESSAGE_HEADER"
 
         if [ -f "${GITHUB_WORKSPACE}/pr-status-check-human-friendly.txt" ]; then          
           # https://docs.github.com/en/enterprise-cloud@latest/actions/using-workflows/workflow-commands-for-github-actions#multiline-strings
@@ -54,8 +57,10 @@ runs:
       name: Throw Error
       id: 'error'
       shell: bash
+      env:
+        MESSAGE: ${{ steps.read.outputs.MESSAGE }}
       run: |
         echo "::group:: human readable validation result"        
-        echo -e "${{ steps.read.outputs.MESSAGE }}"
+        echo -e "$MESSAGE"
         echo "::endgroup::"        
         exit 1
