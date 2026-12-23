@@ -1,36 +1,31 @@
 name: CodeQL
 
 on:
-  # Why this workflow is enabled on pull_request/push:
+  # DISABLED FOR NOW.
   #
-  # CodeQL "default setup" is enabled for this repository. Default setup scans
-  # pushes and pull requests against the default/protected branches, but it
-  # EXCLUDES pull requests from forks. See GitHub docs, "Setup types for code
-  # scanning": default setup runs "when creating or committing to a pull
-  # request based against the repository's default branch, or any protected
-  # branch, excluding pull requests from forks".
+  # This advanced CodeQL workflow is intentionally not triggered automatically.
+  # The repository uses CodeQL "default setup", and the two are mutually
+  # exclusive for result upload: while default setup is enabled, GitHub rejects
+  # this workflow's SARIF upload with "CodeQL analyses from advanced
+  # configurations cannot be processed when the default setup is enabled".
   #
-  # Fork pull requests (for example from a contributor's fork) therefore get no
-  # CodeQL coverage from default setup. This advanced workflow runs on fork PRs
-  # too (public-repo pull_request workflows run for forks) and restores that
-  # coverage.
+  # Note the coverage gap this leaves: default setup scans pushes and pull
+  # requests against the default/protected branches but EXCLUDES pull requests
+  # from forks, so fork PRs get no CodeQL while this workflow stays disabled.
   #
-  # IMPORTANT: default setup and an advanced configuration are mutually
-  # exclusive for result upload. While default setup is enabled, this workflow's
-  # SARIF upload is rejected with "CodeQL analyses from advanced configurations
-  # cannot be processed when the default setup is enabled", so the analysis runs
-  # but results cannot be published. To complete the migration, a repo admin
-  # must disable CodeQL default setup (Settings > Advanced Security > CodeQL
-  # analysis). After that, this workflow publishes results for same-repo AND
-  # fork pull requests and for pushes to main.
-  pull_request:
-    branches:
-      - main
-  push:
-    branches:
-      - main
-  schedule:
-    - cron: '31 7 * * 3'
+  # To re-enable (migrate from default setup to this advanced workflow): a repo
+  # admin must first disable CodeQL default setup (Settings > Code security >
+  # Code scanning > Default setup), then uncomment pull_request, push, and
+  # schedule below. Keeping workflow_dispatch allows a manual run if needed.
+  workflow_dispatch:
+  # pull_request:
+  #   branches:
+  #     - main
+  # push:
+  #   branches:
+  #     - main
+  # schedule:
+  #   - cron: '31 7 * * 3'
 
 permissions:
   contents: read
