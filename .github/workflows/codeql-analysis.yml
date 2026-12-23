@@ -1,20 +1,34 @@
 name: CodeQL
 
 on:
-  # CodeQL "default setup" is enabled for this repository, so GitHub already
-  # scans pull requests and pushes. GitHub rejects the SARIF upload from an
-  # advanced configuration (this workflow) while default setup is enabled; a
-  # pull_request run therefore fails with "CodeQL analyses from advanced
-  # configurations cannot be processed when the default setup is enabled".
-  # Keep pull_request disabled: default setup already covers PR scanning.
-  # To run this advanced workflow instead, a repo admin must first disable
-  # CodeQL default setup (Settings > Advanced Security > CodeQL analysis).
-  # pull_request:
-  #   branches:
-  #     - main
-  #push:
-  #  branches:
-  #    - main
+  # Why this workflow is enabled on pull_request/push:
+  #
+  # CodeQL "default setup" is enabled for this repository. Default setup scans
+  # pushes and pull requests against the default/protected branches, but it
+  # EXCLUDES pull requests from forks. See GitHub docs, "Setup types for code
+  # scanning": default setup runs "when creating or committing to a pull
+  # request based against the repository's default branch, or any protected
+  # branch, excluding pull requests from forks".
+  #
+  # Fork pull requests (for example from a contributor's fork) therefore get no
+  # CodeQL coverage from default setup. This advanced workflow runs on fork PRs
+  # too (public-repo pull_request workflows run for forks) and restores that
+  # coverage.
+  #
+  # IMPORTANT: default setup and an advanced configuration are mutually
+  # exclusive for result upload. While default setup is enabled, this workflow's
+  # SARIF upload is rejected with "CodeQL analyses from advanced configurations
+  # cannot be processed when the default setup is enabled", so the analysis runs
+  # but results cannot be published. To complete the migration, a repo admin
+  # must disable CodeQL default setup (Settings > Advanced Security > CodeQL
+  # analysis). After that, this workflow publishes results for same-repo AND
+  # fork pull requests and for pushes to main.
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
   schedule:
     - cron: '31 7 * * 3'
 
@@ -27,26 +41,34 @@ concurrency:
 
 jobs:
   analyze:
-    name: Analyze (JavaScript/TypeScript)
+    name: Analyze (${{ matrix.language }})
     runs-on: [ubuntu-latest]
     permissions:
       actions: read # CodeQL reads workflow run metadata during analysis
       contents: read
       security-events: write # upload CodeQL SARIF results to code scanning
+    strategy:
+      fail-fast: false
+      matrix:
+        # Mirror the languages scanned by default setup on same-repo PRs
+        # (visible there as "Analyze (javascript-typescript)" and
+        # "Analyze (actions)"). JavaScript and TypeScript are analysed together
+        # under the `javascript-typescript` language and need no build step.
+        language:
+          - javascript-typescript
+          - actions
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      # CodeQL analyses JavaScript and TypeScript together under the
-      # `javascript` language. JS/TS needs no build, so autobuild is omitted.
       - name: Initialize CodeQL
         uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
-          languages: javascript
+          languages: ${{ matrix.language }}
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
-          category: "/language:javascript"
+          category: "/language:${{ matrix.language }}"
